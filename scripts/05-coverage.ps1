@@ -373,19 +373,21 @@ Section '4. Anthropic 与第三方端点'
 
 $anthroRanges = Get-KSAnthropicRanges
 $officialPrefixes = @($anthroRanges.V4) + @($anthroRanges.V6)
+$endpointResults = [System.Collections.Generic.List[object]]::new()
 foreach ($endpoint in (Get-KSKnownEndpoints)) {
     $dns = Get-KSEndpointDnsRecords -Name $endpoint.Name
     if (-not $dns.Resolved) {
         if ($endpoint.Category -eq 'Historical') {
-            Warn ("{0,-24} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
+            Warn ("{0,-34} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
         } else {
-            Warn ("{0,-24} 未解析，无法核对（{1}）" -f $endpoint.Name, $dns.Error)
+            Warn ("{0,-34} 未解析，无法核对（{1}）" -f $endpoint.Name, $dns.Error)
             $unverified.Add("dns:$($endpoint.Name)")
         }
         continue
     }
 
     $officialCoverage = Get-KSAddressSetCoverage -IPAddresses $dns.IPAddresses -Prefixes $officialPrefixes
+    $endpointResults.Add([pscustomobject]@{ Category = $endpoint.Category; Coverage = $officialCoverage })
     $basicCoverage = if ($basicInstalled) {
         Get-KSAddressSetCoverage -IPAddresses $dns.IPAddresses -Prefixes $basicPrefixes
     } else {
@@ -398,18 +400,21 @@ foreach ($endpoint in (Get-KSKnownEndpoints)) {
         'partial'     { '部分官方段内' }
         default       { '未验证' }
     }
-    Info ("{0,-24} {1}{2}  [{3}]" -f $endpoint.Name, $cname, ($dns.IPAddresses -join ', '), $tag)
+    Info ("{0,-34} {1}{2}  [{3}]" -f $endpoint.Name, $cname, ($dns.IPAddresses -join ', '), $tag)
     Info ("  {0}；基础版按目的地：{1}" -f $endpoint.Role, (Format-Coverage $basicCoverage))
 
     if ($endpoint.Category -eq 'Anthropic' -and $basicInstalled -and $basicCoverage -ne 'covered') {
         Bad ("  {0} 不在已安装基础规则的覆盖内。" -f $endpoint.Name)
         $gaps.Add("ENDPOINT:$($endpoint.Name)")
     }
-    if ($endpoint.Category -eq 'ThirdParty' -and $officialCoverage -ne 'covered') {
-        Info '  该地址不在 Anthropic 官方网段内：基础版不覆盖；完整版按进程可覆盖 Claude 程序。'
-    }
 }
 Info ''
+$thirdPartyOutside = Get-KSThirdPartyOutsideCount -Results $endpointResults
+if ($thirdPartyOutside -gt 0) {
+    Warn ("已知第三方端点中有 {0} 个解析在 Anthropic 官方网段外：基础版（按目的地）覆盖不到。" -f $thirdPartyOutside)
+    Info '  完整版按进程覆盖 Claude 程序自己发起的访问；浏览器和不在 Claude 目录里的程序（如 MCP 子进程）不在其内。'
+    Info '  这些是共享 CDN / SaaS，本项目只做诊断，不据此建阻断规则；本项不计为缺口，不影响退出码。'
+}
 Info '本机解析器可能压平 CNAME；空 CNAME 不等于没有 CNAME。需要时用 DoH 复核，见 docs/verification.md。'
 Info '只做 DNS 解析，不连接这些地址，也不产生任何流量到 Sift / Anthropic。'
 
@@ -425,8 +430,11 @@ Info ("未知程序 → 已知地址：{0}（基础版按目的地）" -f (Forma
 Info '未知程序 → 未知地址：未覆盖 —— 本项目不包含全机 kill-switch。'
 Info ''
 Info '浏览器 → claude.ai / Sift：完整版不覆盖浏览器进程；基础版只封 Anthropic 官方网段。'
+Info 'MCP 服务器子进程（claude_desktop_config.json 里的 node / python / uvx 等）不在 Claude 目录内：'
+Info '  完整版不覆盖；它们访问 Anthropic 官方网段时仍受基础版拦截，访问其他地址则不受保护。'
 Info '代理挂掉时不要继续使用已打开的 claude.ai 页面 —— 第三方信标可能从浏览器直接出去。'
-Info 'Sift / Datadog / Sentry 等共享 CDN/IP 会变；按 IP 封会误伤其他站点，本项目不建这类规则。'
+Info 'Sift / Datadog / Sentry / 登录与人机验证等共享 CDN/IP 会变；按 IP 封会误伤其他站点，本项目不建这类规则。'
+Info '系统时区 / locale 等应用层环境特征不经过网络，不在本项目覆盖范围内。'
 
 
 # ---------------------------------------------------------------- 结论 ----

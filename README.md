@@ -397,13 +397,18 @@ Claude Desktop 包内还有 `cowork-svc.exe`、`chrome-native-host.exe` 等；�
 | 已知程序 → 已知地址 | ✅ 基础版 + 完整版 |
 | 已知程序 → **未知/新增**地址 | ✅ 完整版（按进程封，不看目的地） |
 | 已知程序 → 第三方遥测地址（Sift / Sentry / Datadog） | ✅ 完整版（按进程）；❌ 基础版（不在 Anthropic 网段） |
+| 已知程序 → 第三方登录 / 人机验证（WorkOS SSO、Cloudflare Turnstile、hCaptcha） | ✅ 完整版（按进程）；❌ 基础版（不在 Anthropic 网段） |
 | **未知程序** → 已知地址 | ✅ 基础版（按目的地封，不看程序） |
 | **未知程序 → 未知地址** | ❌ **没有覆盖** |
+| MCP 服务器子进程（`claude_desktop_config.json` 里配置的 `node` / `python` / `uvx` 等） | ⚠️ 可执行文件不在 Claude 目录内，完整版不覆盖；访问 Anthropic 网段时仍受基础版拦截，访问其他地址等同「未知程序 → 未知地址」 |
 | 浏览器 → claude.ai / Sift 信标 | ⚠️ 基础版只封 Anthropic 网段；完整版不覆盖浏览器进程 |
 | DNS 查询本身（域名暴露给本地 / 运营商 DNS） | ❌ 不在本项目范围；`04-network-audit.ps1` 只描述配置，不改变 DNS |
 | 原生客户端的随机安装 ID / 账户关联 | ❌ 不在本项目范围；本工具只处理 IP 直连 |
+| 系统时区 / locale 等应用层环境特征 | ❌ 不经过网络，不在本项目范围。Claude Code 会读取系统时区，见 [anthropics/claude-code#67120](https://github.com/anthropics/claude-code/issues/67120) |
 
-最后一格只能靠「物理网卡默认拒绝 + 只放行代理程序」这种全机 kill-switch 来关。那个方案的代价是：开机到启动代理之间整机没网、代理节点变了会把自己锁在外面。本项目**不包含**它，因为对大多数人不划算。如果你想要，思路在 [docs/verification.md](docs/verification.md) 里有描述（临时全机墙那一节就是它的临时版本）。
+`00-check.ps1` / `05-coverage.ps1` 会逐个解析已知的第三方端点，并统计其中有几个不在 Anthropic 官方网段内（即基础版覆盖不到）。这份清单只收录在当前 Claude Desktop / Claude Code 程序里实际出现过的主机名，只用于诊断，不会据此生成阻断规则。
+
+「未知程序 → 未知地址」这一格只能靠「物理网卡默认拒绝 + 只放行代理程序」这种全机 kill-switch 来关。那个方案的代价是：开机到启动代理之间整机没网、代理节点变了会把自己锁在外面。本项目**不包含**它，因为对大多数人不划算。如果你想要，思路在 [docs/verification.md](docs/verification.md) 里有描述（临时全机墙那一节就是它的临时版本）。
 
 桌面端和网页端要分开看：研究显示 Anthropic 原生客户端用的是随机安装 ID，不是硬件机器码；网页端 Sift 指纹针对的是浏览器环境。kill-switch 管的是「代理挂了不要从大陆 IP 直连」，不是「让账号在 Anthropic 侧不可关联」。换账户、换浏览器、换网络这些关联面，不在防火墙规则能解决的范围里。
 
@@ -451,7 +456,7 @@ Claude Desktop 包内还有 `cowork-svc.exe`、`chrome-native-host.exe` 等；�
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
 ```
 
-- **单元测试**：130 条断言全绿。覆盖规则健康四场景（禁用 / 改地址 / 缺新网卡 / 健康）、`-TestAnthropic` 门禁与退出码语义、发现源失败传播、路由按完整身份清理、安装目录 ACL 判定、STUN IPv4/IPv6 解析与畸形应答，以及新增的 CIDR / 点分掩码判定、端点目录、IPv4+IPv6 进程覆盖和覆盖退出码语义。
+- **单元测试**：143 条断言全绿。覆盖规则健康四场景（禁用 / 改地址 / 缺新网卡 / 健康）、`-TestAnthropic` 门禁与退出码语义、发现源失败传播、路由按完整身份清理、安装目录 ACL 判定、STUN IPv4/IPv6 解析与畸形应答，以及新增的 CIDR / 点分掩码判定、端点目录、IPv4+IPv6 进程覆盖和覆盖退出码语义。
 - **真机验证**（2026-11，Windows 11 + sing-box TUN + v2rayN，WLAN）：诱饵 A/B（按目的地、按程序）实测开火；`-TestAnthropic` 在 Claude CLI 存活时实测拒绝执行（退出码 `2`）；同名规则缺网卡绑定实测被 `Set-NetFirewallRule` 原地修复；测试路由按完整身份清理、零残留。IPv6 / UDP/QUIC 路径与拔插头端到端测试未在本机做。
 - **只读覆盖核对**（2026-11-23，Windows 11 / PowerShell 5.1）：实测 `s-cdn.anthropic.com` CNAME → `b-0.hexagon-cdn.com` → `34.54.194.141`，`statsig.anthropic.com` 权威 DNS 返回 NXDOMAIN；`05-coverage.ps1` 能从自定义 npm prefix 的 `.npmrc` 发现 CLI，把缺失网段、防火墙 profile 关闭、WindowsApps 枚举失败分别归类为覆盖缺口或无法完整核对，不会报假成功。该环境不满足阻断类验证的前置条件，本次未执行 03-verify 的实测部分。
 
