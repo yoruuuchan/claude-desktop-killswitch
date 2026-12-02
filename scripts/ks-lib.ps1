@@ -85,7 +85,11 @@ function Get-KSKnownEndpoints {
         [pscustomobject]@{ Name = 'js.hcaptcha.com';          Role = 'Human verification (hCaptcha script)';    Category = 'ThirdParty'; Note = 'Desktop 中出现；共享 CDN' }
         [pscustomobject]@{ Name = 'o1158394.ingest.us.sentry.io'; Role = 'Error reporting (Sentry)';            Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 的 Sentry 上报主机；共享 SaaS' }
         [pscustomobject]@{ Name = 'http-intake.logs.us5.datadoghq.com'; Role = 'Log intake (Datadog, Claude Code)'; Category = 'ThirdParty'; Note = 'Claude Code 中出现；共享 SaaS' }
-        [pscustomobject]@{ Name = 'browser-intake-us5-datadoghq.com'; Role = 'Browser/log intake (Datadog)';    Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 中出现；SDK 另含其他区域主机，按进程封不受影响' }
+        [pscustomobject]@{ Name = 'browser-intake-us5-datadoghq.com'; Role = 'Browser/log intake (Datadog)';    Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 中出现；SDK 区域表也含其他区域主机' }
+        [pscustomobject]@{ Name = 'browser-intake-us3-datadoghq.com'; Role = 'Browser/log intake (Datadog us3)'; Category = 'ThirdParty'; Note = 'Claude Code SDK 区域表；共享 SaaS' }
+        [pscustomobject]@{ Name = 'browser-intake-ap1-datadoghq.com'; Role = 'Browser/log intake (Datadog ap1)'; Category = 'ThirdParty'; Note = 'Claude Code SDK 区域表；共享 SaaS' }
+        [pscustomobject]@{ Name = 'browser-intake-ap2-datadoghq.com'; Role = 'Browser/log intake (Datadog ap2)'; Category = 'ThirdParty'; Note = 'Claude Code SDK 区域表；共享 SaaS' }
+        [pscustomobject]@{ Name = 'browser-intake-datadoghq.eu';    Role = 'Browser/log intake (Datadog eu)';  Category = 'ThirdParty'; Note = 'Claude Code SDK 区域表；共享 SaaS' }
         [pscustomobject]@{ Name = 'statsig.anthropic.com';    Role = 'Historical client telemetry / flags';     Category = 'Historical'; Note = '2026-12-01 复核仍 NXDOMAIN；当前客户端中也未出现' }
     )
 }
@@ -101,6 +105,25 @@ function Get-KSKnownEndpoints {
 function Get-KSThirdPartyOutsideCount {
     param($Results)
     @($Results | Where-Object { $_.Category -eq 'ThirdParty' -and $_.Coverage -in @('not-covered', 'partial') }).Count
+}
+
+<#
+    How an unresolved endpoint affects the read-only coverage audit:
+      Anthropic  -> unverified: a first-party name we must be able to resolve,
+                    so a DNS failure leaves the audit incomplete (exit code 2).
+      ThirdParty -> advisory: diagnostic-only, never counted as a gap; a shared
+                    CDN/SaaS name failing to resolve must not push the whole
+                    audit into exit code 2 just because DNS was flaky.
+      Historical -> expected: kept only to correct stale docs; NXDOMAIN is the
+                    documented state, never an incompleteness signal.
+#>
+function Get-KSEndpointUnresolvedDisposition {
+    param($Category)
+    switch ($Category) {
+        'Historical' { return 'expected' }
+        'ThirdParty' { return 'advisory' }
+        default       { return 'unverified' }
+    }
 }
 
 # Resolve CNAME/A/AAAA through the system resolver. Read-only; never opens a

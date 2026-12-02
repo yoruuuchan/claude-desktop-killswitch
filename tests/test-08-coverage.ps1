@@ -91,7 +91,8 @@ Assert-True (@($endpoints | Group-Object Name | Where-Object { $_.Count -gt 1 })
 Assert-True (@($endpoints | Where-Object { $_.Category -notin @('Anthropic', 'ThirdParty', 'Historical') }).Count -eq 0) 'endpoints: every category is one of Anthropic / ThirdParty / Historical'
 Assert-True (@($endpoints | Where-Object { -not $_.Role -or -not $_.Note }).Count -eq 0) 'endpoints: every entry has a Role and a Note'
 foreach ($n in @('o1158394.ingest.us.sentry.io', 'http-intake.logs.us5.datadoghq.com', 'browser-intake-us5-datadoghq.com',
-                 'api.workos.com', 'challenges.cloudflare.com', 'js.hcaptcha.com', 'a-cdn.anthropic.com', 'downloads.claude.ai')) {
+                 'api.workos.com', 'challenges.cloudflare.com', 'js.hcaptcha.com', 'a-cdn.anthropic.com', 'downloads.claude.ai',
+                 'browser-intake-us3-datadoghq.com', 'browser-intake-ap1-datadoghq.com', 'browser-intake-ap2-datadoghq.com', 'browser-intake-datadoghq.eu')) {
     $e = @($endpoints | Where-Object { $_.Name -eq $n })
     Assert-True ($e.Count -eq 1 -and $e[0].Category -eq 'ThirdParty') "endpoints: $n listed as third-party"
 }
@@ -109,6 +110,11 @@ $tpResults = @(
 )
 Assert-True ((Get-KSThirdPartyOutsideCount -Results $tpResults) -eq 2) 'third-party outside: counts not-covered + partial third-party only'
 Assert-True ((Get-KSThirdPartyOutsideCount -Results @()) -eq 0) 'third-party outside: empty -> 0'
+
+# ---- Get-KSEndpointUnresolvedDisposition ----
+Assert-True ((Get-KSEndpointUnresolvedDisposition -Category 'Anthropic') -eq 'unverified') 'unresolved disposition: first-party -> unverified'
+Assert-True ((Get-KSEndpointUnresolvedDisposition -Category 'ThirdParty') -eq 'advisory') 'unresolved disposition: third-party -> advisory'
+Assert-True ((Get-KSEndpointUnresolvedDisposition -Category 'Historical') -eq 'expected') 'unresolved disposition: historical -> expected'
 
 # ---- Get-KSEndpointDnsRecords (mocked, no real DNS) ----
 $script:MockDnsThrows = $false

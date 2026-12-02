@@ -377,11 +377,18 @@ $endpointResults = [System.Collections.Generic.List[object]]::new()
 foreach ($endpoint in (Get-KSKnownEndpoints)) {
     $dns = Get-KSEndpointDnsRecords -Name $endpoint.Name
     if (-not $dns.Resolved) {
-        if ($endpoint.Category -eq 'Historical') {
-            Warn ("{0,-34} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
-        } else {
-            Warn ("{0,-34} 未解析，无法核对（{1}）" -f $endpoint.Name, $dns.Error)
-            $unverified.Add("dns:$($endpoint.Name)")
+        $disposition = Get-KSEndpointUnresolvedDisposition -Category $endpoint.Category
+        switch ($disposition) {
+            'expected' {
+                Warn ("{0,-34} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
+            }
+            'advisory' {
+                Warn ("{0,-34} 未解析，跳过（{1}）" -f $endpoint.Name, $dns.Error)
+            }
+            default {
+                Warn ("{0,-34} 未解析，无法核对（{1}）" -f $endpoint.Name, $dns.Error)
+                $unverified.Add("dns:$($endpoint.Name)")
+            }
         }
         continue
     }
