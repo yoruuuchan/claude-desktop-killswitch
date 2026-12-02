@@ -386,6 +386,8 @@ QUIC 走 UDP/443。本项目所有规则都不指定 `-Protocol`。
 
 Claude Desktop 包内还有 `cowork-svc.exe`、`chrome-native-host.exe` 等；扩展 / MCP 进程跑在**包目录之外**（`%APPDATA%\Claude\Claude Extensions\...`）；Claude Code 是另一个程序——npm 安装的 CLI 位于 `<npm prefix>\node_modules\@anthropic-ai\claude-code\bin\claude.exe`（路径不带版本号，npm 升级原地覆盖，不会脱靶），原生安装则在 `~\.local\bin\claude.exe`。重建脚本会从用户 `.npmrc` 的 `prefix=`、npm 默认全局位置和 `npm prefix -g` 三条线索找到它。
 
+另外还有两个 Desktop 带出来的运行时，路径带版本号、每次升级都换：Code 标签页自带的 Claude Code（`%LOCALAPPDATA%\Claude-Data\claude_<publisher>\claude-code\...`，只扫 `claude-code` 子目录，不碰同目录下的 `scratch-workspaces`）和 MSIX 重定向的 NativeHost 副本（`%LOCALAPPDATA%\Packages\Claude_<pfn>\LocalCache\Roaming\Claude-NativeHost\...`）。这两个位置在 2026-12 的 issue #6 之后已纳入发现清单。
+
 ---
 
 ## 覆盖不到什么
@@ -456,7 +458,7 @@ Claude Desktop 包内还有 `cowork-svc.exe`、`chrome-native-host.exe` 等；�
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
 ```
 
-- **单元测试**：143 条断言全绿。覆盖规则健康四场景（禁用 / 改地址 / 缺新网卡 / 健康）、`-TestAnthropic` 门禁与退出码语义、发现源失败传播、路由按完整身份清理、安装目录 ACL 判定、STUN IPv4/IPv6 解析与畸形应答，以及新增的 CIDR / 点分掩码判定、端点目录、IPv4+IPv6 进程覆盖和覆盖退出码语义。
+- **单元测试**：155 条断言全绿。覆盖规则健康四场景（禁用 / 改地址 / 缺新网卡 / 健康）、`-TestAnthropic` 门禁与退出码语义、发现源失败传播、路由按完整身份清理、安装目录 ACL 判定、STUN IPv4/IPv6 解析与畸形应答，以及新增的 CIDR / 点分掩码判定、端点目录、IPv4+IPv6 进程覆盖和覆盖退出码语义。
 - **真机验证**（2026-11，Windows 11 + sing-box TUN + v2rayN，WLAN）：诱饵 A/B（按目的地、按程序）实测开火；`-TestAnthropic` 在 Claude CLI 存活时实测拒绝执行（退出码 `2`）；同名规则缺网卡绑定实测被 `Set-NetFirewallRule` 原地修复；测试路由按完整身份清理、零残留。IPv6 / UDP/QUIC 路径与拔插头端到端测试未在本机做。
 - **只读覆盖核对**（2026-11-23，Windows 11 / PowerShell 5.1）：实测 `s-cdn.anthropic.com` CNAME → `b-0.hexagon-cdn.com` → `34.54.194.141`，`statsig.anthropic.com` 权威 DNS 返回 NXDOMAIN；`05-coverage.ps1` 能从自定义 npm prefix 的 `.npmrc` 发现 CLI，把缺失网段、防火墙 profile 关闭、WindowsApps 枚举失败分别归类为覆盖缺口或无法完整核对，不会报假成功。该环境不满足阻断类验证的前置条件，本次未执行 03-verify 的实测部分。
 

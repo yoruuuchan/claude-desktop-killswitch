@@ -202,7 +202,42 @@ foreach ($u in $userRoots) {
         }
     }
 }
-Add-KSSourceStatus 'extension-dirs' $srcExt
+
+# --- 3b. Desktop 里带出来的运行时：Code 标签页的 Claude Code、NativeHost 副本 ---
+# 这两个位置都不在 3 的目录清单里（2026-12 issue #6）：
+#   · AppData\Local\Claude-Data\claude_<publisher>\claude-code\<版本>\<hash>\claude.exe
+#   · AppData\Local\Packages\<pfn>\LocalCache\Roaming\Claude-NativeHost\<版本>\chrome-native-host.exe
+# 路径带版本号，每次升级都会换目录，所以要当独立发现源：读失败必须 abort，
+# 不能让 05-coverage 报出假的全覆盖。
+$srcExtra = 'absent'
+foreach ($u in $userRoots) {
+    $claudeData = Join-Path $u 'AppData\Local\Claude-Data'
+    $claudeDataDirs = @()
+    if (Test-Path $claudeData) {
+        $ev = $null
+        $claudeDataDirs = @(Get-ChildItem $claudeData -Directory -Filter 'claude_*' -ErrorAction SilentlyContinue -ErrorVariable ev |
+            Select-Object -ExpandProperty FullName)
+        if ($ev) { $srcExtra = 'failed' }
+    }
+    $packages = Join-Path $u 'AppData\Local\Packages'
+    $claudePackageDirs = @()
+    if (Test-Path $packages) {
+        $ev = $null
+        $claudePackageDirs = @(Get-ChildItem $packages -Directory -Filter 'Claude_*' -ErrorAction SilentlyContinue -ErrorVariable ev |
+            Select-Object -ExpandProperty FullName)
+        if ($ev) { $srcExtra = 'failed' }
+    }
+    foreach ($dir in (Get-KSExtraClaudeScanDirs -ClaudeDataDirs $claudeDataDirs -ClaudePackageDirs $claudePackageDirs)) {
+        if (Test-Path $dir) {
+            if ($srcExtra -ne 'failed') { $srcExtra = 'ok' }
+            $ev = $null
+            Get-ChildItem $dir -Recurse -File -Filter *.exe -ErrorAction SilentlyContinue -ErrorVariable ev |
+                ForEach-Object { $targets.Add($_.FullName) }
+            if ($ev) { $srcExtra = 'failed' }
+        }
+    }
+}
+Add-KSSourceStatus 'claude-data-runtimes' $srcExtra
 
 # --- 4. Claude Code CLI（npm 全局安装）---
 # npm 装的 CLI 不在 Desktop 包里，也不在扩展目录里，必须单独找。

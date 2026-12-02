@@ -490,6 +490,33 @@ function Get-KSUnsafeAclIdentities {
 }
 
 <#
+    Extra per-process scan roots outside the Desktop install dir and outside
+    the extension/npm paths, shared by 02-full-rebuild.ps1 and 05-coverage.ps1
+    so the two discovery walks cannot drift:
+
+      · Claude-Data\claude_<publisher>\claude-code\...
+        The Code-tab Claude Code runtime that ships inside Claude Desktop.
+        Only the claude-code subdir is scanned: Claude-Data also contains
+        scratch-workspaces with user files and must never be recursed whole.
+      · Packages\Claude_<pfn>\LocalCache\Roaming\Claude-NativeHost\...
+        The MSIX-redirected copy of chrome-native-host.exe.
+
+    Pure path calculator: callers pass directory entries they already
+    enumerated, so this function never touches the filesystem.
+#>
+function Get-KSExtraClaudeScanDirs {
+    param([string[]]$ClaudeDataDirs, [string[]]$ClaudePackageDirs)
+    $dirs = [System.Collections.Generic.List[string]]::new()
+    foreach ($d in @($ClaudeDataDirs | Where-Object { $_ })) {
+        $dirs.Add((Join-Path $d 'claude-code'))
+    }
+    foreach ($p in @($ClaudePackageDirs | Where-Object { $_ })) {
+        $dirs.Add((Join-Path $p 'LocalCache\Roaming\Claude-NativeHost'))
+    }
+    return @($dirs | Sort-Object -Unique)
+}
+
+<#
     Decide whether the rebuild may proceed after target discovery.
     Abort when any discovery source failed to read (its coverage is unknown,
     so a green "all covered" would be a lie) or when zero targets were found.

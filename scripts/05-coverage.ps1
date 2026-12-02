@@ -192,6 +192,35 @@ foreach ($u in $userRoots) {
     }
 }
 
+# Desktop 里带出来的运行时（2026-12 issue #6）：Code 标签页的 Claude Code
+# 与 NativeHost 的 MSIX 重定向副本。只扫具体子目录，不递归整个 Claude-Data
+# —— 那里还有 scratch-workspaces 用户文件，不能当扫描根。
+foreach ($u in $userRoots) {
+    $claudeDataDirs = @()
+    $claudeData = Join-Path $u 'AppData\Local\Claude-Data'
+    if (Test-Path -LiteralPath $claudeData -PathType Container) {
+        try {
+            $claudeDataDirs = @(Get-ChildItem -LiteralPath $claudeData -Directory -Filter 'claude_*' -ErrorAction Stop |
+                Select-Object -ExpandProperty FullName)
+        } catch {
+            $targetReadFailures.Add($claudeData)
+        }
+    }
+    $claudePackageDirs = @()
+    $pkgRoot = Join-Path $u 'AppData\Local\Packages'
+    if (Test-Path -LiteralPath $pkgRoot -PathType Container) {
+        try {
+            $claudePackageDirs = @(Get-ChildItem -LiteralPath $pkgRoot -Directory -Filter 'Claude_*' -ErrorAction Stop |
+                Select-Object -ExpandProperty FullName)
+        } catch {
+            $targetReadFailures.Add($pkgRoot)
+        }
+    }
+    foreach ($dir in (Get-KSExtraClaudeScanDirs -ClaudeDataDirs $claudeDataDirs -ClaudePackageDirs $claudePackageDirs)) {
+        Add-ExeTargetsFromDir $dir
+    }
+}
+
 # Claude Code CLI：npm 自定义 prefix、默认全局位置、原生安装位置。
 $npmPrefixes = [System.Collections.Generic.List[string]]::new()
 foreach ($u in $userRoots) {
