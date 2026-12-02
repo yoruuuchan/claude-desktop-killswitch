@@ -148,9 +148,9 @@ foreach ($endpoint in (Get-KSKnownEndpoints)) {
     $dns = Get-KSEndpointDnsRecords -Name $endpoint.Name
     if (-not $dns.Resolved) {
         if ($endpoint.Category -eq 'Historical') {
-            Warn ("{0,-24} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
+            Warn ("{0,-34} 未解析 —— {1}" -f $endpoint.Name, $endpoint.Note)
         } else {
-            Warn ("{0,-24} 未解析（无法判断它落在哪里）" -f $endpoint.Name)
+            Warn ("{0,-34} 未解析（无法判断它落在哪里）" -f $endpoint.Name)
         }
         continue
     }
@@ -161,7 +161,7 @@ foreach ($endpoint in (Get-KSKnownEndpoints)) {
         'partial'     { '部分官方段内' }
         default       { '未验证' }
     }
-    Info ("{0,-24} {1}{2}  [{3}]" -f $endpoint.Name, $cname, ($dns.IPAddresses -join ', '), $tag)
+    Info ("{0,-34} {1}{2}  [{3}]" -f $endpoint.Name, $cname, ($dns.IPAddresses -join ', '), $tag)
     Info ("  {0}；{1}" -f $endpoint.Role, $endpoint.Note)
     if ($endpoint.Category -eq 'ThirdParty' -and $tag -ne '官方段内') { $thirdPartyOutside = $true }
 }
@@ -170,7 +170,7 @@ Info '基础版按目的地只封 Anthropic 官方网段。Sift 等第三方 CDN
 Info '完整版按进程封 Claude 程序的全部公网目的地，能覆盖 Claude 程序对这些地址的访问。'
 Info '浏览器进程不在完整版范围内 —— 网页端的 Sift 信标需要单独评估，详见 README 与 05-coverage.ps1。'
 if ($thirdPartyOutside) {
-    Info 'Sift CDN 是共享基础设施，解析 IP 会变；本项目不会按这些 IP 建阻断规则。'
+    Info 'Sift / Sentry / Datadog / 登录与人机验证等都是共享基础设施，解析 IP 会变；本项目不会按这些 IP 建阻断规则。'
 }
 Info ''
 Info '本脚本【不会】去实际连接这些地址 —— 只做 DNS 解析，不发起 TCP / TLS。'

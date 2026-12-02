@@ -88,6 +88,27 @@ Assert-True ($sift.Role -match 'Sift' -and $sift.Category -eq 'ThirdParty') 'end
 $statsig = @($endpoints | Where-Object { $_.Name -eq 'statsig.anthropic.com' })[0]
 Assert-True ($statsig.Category -eq 'Historical') 'endpoints: statsig kept as historical, not current'
 Assert-True (@($endpoints | Group-Object Name | Where-Object { $_.Count -gt 1 }).Count -eq 0) 'endpoints: names are unique'
+Assert-True (@($endpoints | Where-Object { $_.Category -notin @('Anthropic', 'ThirdParty', 'Historical') }).Count -eq 0) 'endpoints: every category is one of Anthropic / ThirdParty / Historical'
+Assert-True (@($endpoints | Where-Object { -not $_.Role -or -not $_.Note }).Count -eq 0) 'endpoints: every entry has a Role and a Note'
+foreach ($n in @('o1158394.ingest.us.sentry.io', 'http-intake.logs.us5.datadoghq.com', 'browser-intake-us5-datadoghq.com',
+                 'api.workos.com', 'challenges.cloudflare.com', 'js.hcaptcha.com', 'a-cdn.anthropic.com', 'downloads.claude.ai')) {
+    $e = @($endpoints | Where-Object { $_.Name -eq $n })
+    Assert-True ($e.Count -eq 1 -and $e[0].Category -eq 'ThirdParty') "endpoints: $n listed as third-party"
+}
+# First-party-looking names that live outside the official ranges must not be
+# filed as Anthropic, or 05-coverage would report them as basic-rule gaps.
+Assert-True (@($endpoints | Where-Object { $_.Name -in @('a-cdn.anthropic.com', 's-cdn.anthropic.com', 'downloads.claude.ai') -and $_.Category -eq 'Anthropic' }).Count -eq 0) 'endpoints: off-range anthropic/claude names are not filed as Anthropic'
+
+# ---- Get-KSThirdPartyOutsideCount ----
+$tpResults = @(
+    [pscustomobject]@{ Category = 'ThirdParty'; Coverage = 'not-covered' },
+    [pscustomobject]@{ Category = 'ThirdParty'; Coverage = 'partial' },
+    [pscustomobject]@{ Category = 'ThirdParty'; Coverage = 'covered' },
+    [pscustomobject]@{ Category = 'ThirdParty'; Coverage = 'unverified' },
+    [pscustomobject]@{ Category = 'Anthropic';  Coverage = 'not-covered' }
+)
+Assert-True ((Get-KSThirdPartyOutsideCount -Results $tpResults) -eq 2) 'third-party outside: counts not-covered + partial third-party only'
+Assert-True ((Get-KSThirdPartyOutsideCount -Results @()) -eq 0) 'third-party outside: empty -> 0'
 
 # ---- Get-KSEndpointDnsRecords (mocked, no real DNS) ----
 $script:MockDnsThrows = $false

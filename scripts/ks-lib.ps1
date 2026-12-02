@@ -60,11 +60,16 @@ function Get-KSBasicRuleSpecs {
     narrow:
       Anthropic  = first-party names that should resolve into the official ranges
       ThirdParty = third-party hosting observed in current DNS or the 2026-11
-                   research (Sift's browser beacon)
+                   research (Sift's browser beacon), or a host literally present
+                   in the shipped client (Claude Desktop app.asar / Claude Code
+                   binary); the Role is inferred from where the string appears
       Historical = a name kept only to correct stale documentation; its failure
                    to resolve is expected and is not a verification gap.
     This is a diagnostic catalog, not a blocking list. Resolved addresses are
     shared/dynamic infrastructure and must not be turned into firewall rules.
+    Hosts that appear only in third-party write-ups and not in the shipped
+    client are left out on purpose: listing them would claim a coverage
+    boundary nobody has observed.
 #>
 function Get-KSKnownEndpoints {
     @(
@@ -73,8 +78,29 @@ function Get-KSKnownEndpoints {
         [pscustomobject]@{ Name = 'platform.claude.com';      Role = 'Developer platform';                      Category = 'Anthropic';  Note = '官方网段内' }
         [pscustomobject]@{ Name = 's-cdn.anthropic.com';      Role = 'Sift browser beacon (web pages)';         Category = 'ThirdParty'; Note = 'CNAME 到 Sift CDN，非 Anthropic 自有网段' }
         [pscustomobject]@{ Name = 'b-0.hexagon-cdn.com';      Role = 'Sift CDN host (CNAME target)';            Category = 'ThirdParty'; Note = 'Sift 托管的共享 CDN' }
-        [pscustomobject]@{ Name = 'statsig.anthropic.com';    Role = 'Historical client telemetry / flags';     Category = 'Historical'; Note = '2026-11-23 曾 NXDOMAIN；以本次解析为准' }
+        [pscustomobject]@{ Name = 'a-cdn.anthropic.com';      Role = 'Static assets CDN';                       Category = 'ThirdParty'; Note = 'Desktop 资源白名单中出现；非 Anthropic 自有网段' }
+        [pscustomobject]@{ Name = 'downloads.claude.ai';      Role = 'Claude Code binary downloads';            Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 中出现；非 Anthropic 自有网段' }
+        [pscustomobject]@{ Name = 'api.workos.com';           Role = 'Enterprise SSO login (WorkOS)';           Category = 'ThirdParty'; Note = 'Desktop 登录链路中出现；第三方身份服务' }
+        [pscustomobject]@{ Name = 'challenges.cloudflare.com'; Role = 'Human verification (Cloudflare Turnstile)'; Category = 'ThirdParty'; Note = 'Desktop 允许的主机列表中出现；共享 CDN' }
+        [pscustomobject]@{ Name = 'js.hcaptcha.com';          Role = 'Human verification (hCaptcha script)';    Category = 'ThirdParty'; Note = 'Desktop 中出现；共享 CDN' }
+        [pscustomobject]@{ Name = 'o1158394.ingest.us.sentry.io'; Role = 'Error reporting (Sentry)';            Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 的 Sentry 上报主机；共享 SaaS' }
+        [pscustomobject]@{ Name = 'http-intake.logs.us5.datadoghq.com'; Role = 'Log intake (Datadog, Claude Code)'; Category = 'ThirdParty'; Note = 'Claude Code 中出现；共享 SaaS' }
+        [pscustomobject]@{ Name = 'browser-intake-us5-datadoghq.com'; Role = 'Browser/log intake (Datadog)';    Category = 'ThirdParty'; Note = 'Desktop 与 Claude Code 中出现；SDK 另含其他区域主机，按进程封不受影响' }
+        [pscustomobject]@{ Name = 'statsig.anthropic.com';    Role = 'Historical client telemetry / flags';     Category = 'Historical'; Note = '2026-12-01 复核仍 NXDOMAIN；当前客户端中也未出现' }
     )
+}
+
+<#
+    Count resolved ThirdParty endpoints whose addresses are not all inside the
+    official Anthropic ranges. Pure function over already-resolved results so
+    the coverage script and tests share it. Unresolved names are not counted
+    here; the caller reports them separately.
+    $Results: objects with Category and Coverage ('covered' / 'not-covered' /
+    'partial' / anything else for unverified).
+#>
+function Get-KSThirdPartyOutsideCount {
+    param($Results)
+    @($Results | Where-Object { $_.Category -eq 'ThirdParty' -and $_.Coverage -in @('not-covered', 'partial') }).Count
 }
 
 # Resolve CNAME/A/AAAA through the system resolver. Read-only; never opens a
